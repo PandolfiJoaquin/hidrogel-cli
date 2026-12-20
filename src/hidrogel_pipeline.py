@@ -17,12 +17,10 @@ import pims
 import tifffile
 import trackpy as tp
 from matplotlib import pyplot as plt
-from matplotlib.animation import FuncAnimation
-from matplotlib.colors import BoundaryNorm, ListedColormap
 
 from src.model.velocity_field import VelocityField
 
-from .data.preprocessing import preprocess_frames
+from .data.preprocessing import load_frame, preprocess_frames
 from .data.tracking import detect_features, filter_trajectories, link_trajectories
 from .data.transition import compute_transition_area, derive_thresholds, tag_regimes
 from .data.velocities import (
@@ -30,6 +28,7 @@ from .data.velocities import (
     compute_velocity_field,
     filter_velocity_outliers,
 )
+from .plot_utils import plotfield
 
 PREPROCESSED_FILE = "preprocessed.tif"
 FEATURES_FILE = "features.csv"
@@ -39,11 +38,6 @@ TRANSITION_FILE = "transition.csv"
 TRANSITION_AREA_FILE = "transition_area.npz"
 VELOCITIES_FIELD_VIDEO = "velocity_field.mp4"
 TRANSITION_FIELD_VIDEO = "transition_field.mp4"
-
-def load_frame(frames: pims.ImageSequence, i: int) -> np.ndarray:
-    """Frame i como float32 con los recortes (CUT_TOP/CUT_BOTTOM) aplicados."""
-    f = np.asarray(frames[i], dtype=np.float32)
-    return f
 
 def preprocess(args: Namespace) -> None:
     """Extract the background from each frame in the video.
@@ -79,7 +73,7 @@ def preprocess(args: Namespace) -> None:
     destination = Path(args.outputs_folder, PREPROCESSED_FILE)
     if args.debug:
         plt.figure(figsize=(6, 8))
-        plt.imshow(stack[args.start_at_frame], cmap="gray")
+        plt.imshow(stack[0], cmap="gray")
         plt.title("Frame preprocesado")
         plt.axis("off")
         plt.show()
@@ -140,6 +134,8 @@ def extract_velocities(args: Namespace) -> None:
         plt.figure(figsize=(12, 12))
         plt.title("Remaining trajectories")
         tp.plot_traj(tracks)
+        plt.show()
+        plt.close()
     velocities = add_velocities(tracks)
 
     destination = Path(args.outputs_folder, VELOCITIES_FILE)
@@ -152,7 +148,7 @@ def calculate_velocity_field(args: Namespace) -> None:
 
     Averages the per-particle velocities over a square grid, producing one 2-D
     field per frame. The rendering of that field (a video using Vx, Vy and mod(V)
-    as the RGB channels) is a separate concern and lives in `plot_utils`.
+    as the RGB channels) is a separate concern and lives in `src.plot_utils`.
 
     Args:
         args: Parsed CLI arguments. Uses `outputs_folder` to find the velocities
@@ -169,7 +165,7 @@ def calculate_velocity_field(args: Namespace) -> None:
     velocities = pd.read_csv(Path(args.outputs_folder, VELOCITIES_FILE))
     field = compute_velocity_field(velocities)
     if args.debug:
-        plotfield(field, args)
+        plotfield(field, Path(args.outputs_folder, VELOCITIES_FIELD_VIDEO))
     destination = Path(args.outputs_folder, FIELD_FILE)
     np.savez_compressed(
         destination,
@@ -182,56 +178,6 @@ def calculate_velocity_field(args: Namespace) -> None:
         ny_bins=field.ny_bins,
     )
     print(f"calculate_velocity_field: {field.Px.shape} -> {destination}")
-
-def plotfield(field: VelocityField, args: Namespace, thresholds: tuple[float, float] | None = None) -> None:
-    """Render the velocity field as a quiver animation.
-
-    Args:
-        field: The per-frame velocity grid to animate.
-        args: Parsed CLI arguments. Uses `outputs_folder` for the output path.
-        thresholds: When given, the `(v_static, hi)` velocity edges in px/frame (the
-            same units as the field). Arrows are then coloured by regime — static below
-            `v_static`, transition (medium velocity) between the edges, and fall above
-            `hi` — instead of by a continuous speed colormap.
-    """
-    all_speed = np.sqrt(field.Px**2 + field.Py**2)
-    plt.rcParams['animation.embed_limit'] = 200
-    fig, ax = plt.subplots(figsize=(10, 8))
-    X, Y = np.meshgrid(np.arange(field.nx_bins), np.arange(field.ny_bins))
-
-    if thresholds is not None:
-        # 0 static, 1 transition (medium velocity), 2 fall — one discrete colour each.
-        colours = np.digitize(all_speed, list(thresholds))
-        cmap = ListedColormap(["#9e9e9e", "#e6194b", "#3cb44b"])
-        norm = BoundaryNorm([-0.5, 0.5, 1.5, 2.5], cmap.N)
-    else:
-        colours = all_speed
-        cmap, norm = "plasma", None
-
-    # angles='xy': dirección en coords de DATOS (respeta invert_yaxis). Con el default 'uv'
-    # las flechas ignoran la inversión y los pockets que caen salen apuntando arriba.
-    Q = ax.quiver(X, Y, field.Px[0], field.Py[0], colours[0], angles='xy',
-                  cmap=cmap, norm=norm, scale=40, width=0.005)
-    ax.invert_yaxis()
-    title = ax.set_title(f"Frame {field.frames_list[0]}")
-
-    if thresholds is not None:
-        cbar = fig.colorbar(Q, ax=ax, ticks=[0, 1, 2])
-        cbar.ax.set_yticklabels(["static", "transition", "fall"])
-
-    def update(i):
-        vx, vy, speed = field.Px[i], field.Py[i], colours[i]
-        Q.set_UVC(vx, vy, speed)
-        title.set_text(f"Frame {field.frames_list[i]}")
-        return Q, title
-
-    ani = FuncAnimation(fig, update, frames=len(field.frames_list), interval=50, blit=True)
-
-    name = TRANSITION_FIELD_VIDEO if thresholds is not None else VELOCITIES_FIELD_VIDEO
-    destination = Path(args.outputs_folder, name)
-    ani.save(destination, writer='ffmpeg', fps=20)
-    print(f"video saved at {destination}")
-    plt.close()
 
 def transition_velocity_area(args: Namespace) -> None:
     """Locate the beads that are in transition — starting to move, not yet falling.
@@ -263,9 +209,8 @@ def transition_velocity_area(args: Namespace) -> None:
     k = fps / float(args.px_per_mm)     # px/frame -> mm/s
     n_frames = int(velocities["frame"].max()) + 1
 
-    # maybe take out to another step
     clean, v_cut = filter_velocity_outliers(velocities, k)
-    print(f"(outliers cut at {v_cut:.0f} mm/s) -> {Path(args.outputs_folder, TRANSITION_AREA_FILE)}")
+    print(f"transition_velocity_area: dropped {len(velocities) - len(clean)} outliers above {v_cut:.0f} mm/s")
 
     thresholds = derive_thresholds(clean, fps, k)
     tagged = tag_regimes(clean, thresholds, fps, k)
@@ -279,7 +224,7 @@ def transition_velocity_area(args: Namespace) -> None:
             x_bins=field["x_bins"],
             y_bins=field["y_bins"],
         )
-        plotfield(vfield, args, thresholds=(thresholds.v_static, thresholds.hi_pxf(k)))
+        plotfield(vfield, Path(args.outputs_folder, TRANSITION_FIELD_VIDEO), thresholds=(thresholds.v_static, thresholds.hi_pxf(k)))
 
     tagged.to_csv(Path(args.outputs_folder, TRANSITION_FILE), index=False)
     np.savez_compressed(
@@ -292,4 +237,7 @@ def transition_velocity_area(args: Namespace) -> None:
         hi=thresholds.hi,
         v_cut=v_cut,
     )
-    print(f"transition_velocity_area: {thresholds.v_static * k} ; {thresholds.hi} mm/s ")
+    print(
+        f"transition_velocity_area: v_static={thresholds.v_static * k:.1f} mm/s, hi={thresholds.hi:.1f} mm/s "
+        f"-> {Path(args.outputs_folder, TRANSITION_FILE)}, {Path(args.outputs_folder, TRANSITION_AREA_FILE)}"
+    )

@@ -9,13 +9,13 @@ from src import hidrogel_pipeline
 
 AMOUNT_OF_STEPS = 5
 
-# def validate_steps_to_run(steps_to_run)
-#     if steps_to_run != sorted(steps_to_run):
-#         raise ValueError("steps must be run in order")
-#     if len(steps_to_run) != len(set(steps_to_run)):
-#         raise ValueError("steps can only be run once per execution")
-#     if any(steps_to_run, lambda step: step > AMOUNT_OF_STEPS):
-#         raise ValueError(f"There are only {AMOUNT_OF_STEPS} steps in the pipeline")
+def validate_steps_to_run(steps_to_run: list[int]) -> None:
+    if steps_to_run != sorted(steps_to_run):
+        raise ValueError("steps must be run in order")
+    if len(steps_to_run) != len(set(steps_to_run)):
+        raise ValueError("steps can only be run once per execution")
+    if any(step < 1 or step > AMOUNT_OF_STEPS for step in steps_to_run):
+        raise ValueError(f"steps must be between 1 and {AMOUNT_OF_STEPS}")
 
 Step = Callable[[Namespace], None]
 
@@ -23,7 +23,7 @@ def main(args: Namespace):
     Path(args.outputs_folder).mkdir(parents=True, exist_ok=True)
 
     steps_to_run = args.run_steps
-    # validate_steps_to_run(steps_to_run)
+    validate_steps_to_run(steps_to_run)
 
     steps: list[tuple[Step, list[str]]] = [ # callable step + filenames needed to run that step
         (hidrogel_pipeline.preprocess,[]),
@@ -77,12 +77,12 @@ if __name__ == "__main__":
             "Select which pipeline steps to run by numeric ID. The default is to run all steps in the pipeline but to help saving time when modifying or debugging the pipeline, "
             "you can run the specifics steps you want to test. Each step saves its results on a file so that when running the next step in isolation, it has all it needs to continue working from there. "
             "Each ID maps to a specific step and may require certain preconditions. "
-            "Example mapping: "
-            "1=Feature recognition."
-            "2=Build trayectories"
-            "3=Extract velocities for each trayectory"
-            "4=Extract velocity field for each frame. "
-            '5=Calculates the area in a "transition velocity" area. '
+            "Mapping: "
+            "1=Preprocess (background removal and contrast). "
+            "2=Feature detection. "
+            "3=Build trajectories and extract their velocities. "
+            "4=Velocity field for each frame. "
+            '5=Transition regime thresholds and the area in "transition velocity". '
             "Example: --run-steps 2,3 would run the step 2 using the last output from 1, and then 3 with the new file. Beware that now the outputs from 4 and 5 will not correspond to the last data outputed from 3"),
         default=[1,2,3,4,5]
 )

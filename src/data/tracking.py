@@ -3,6 +3,8 @@
 The default parameters follow Guido's thesis (§4.3.1, TrackMate LoG).
 """
 
+import gc
+
 import numpy as np
 import pandas as pd
 import trackpy as tp
@@ -15,6 +17,7 @@ SEARCH_RANGE = 9            # px, ~1 diameter; larger values confuse neighbourin
 MEMORY = 4                  # frames a particle may vanish for and still be the same track
 MIN_TRACK_LENGTH = 10       # Guido §4.3.1.3: keep trajectories of >=10 frames
 MIN_FALL = 20               # px of net downward displacement required over a track
+TEST_FRAME = 100            # frame shown by the debug plot (clamped to the stack length)
 
 
 def detect_features(
@@ -32,6 +35,7 @@ def detect_features(
             generous.
         minmass: Minimum integrated brightness for a detection to be kept. This is the
             knob that separates real beads from low-mass noise.
+        plot_test: Show the detections on one sample frame before running the batch.
 
     Returns:
         One row per detection, with the sub-pixel `x` / `y`, the `frame` it belongs to
@@ -39,12 +43,17 @@ def detect_features(
     """
 
     if plot_test:
-        test_features = tp.locate(stack[100], diameter, minmass=minmass)
+        sample = stack[min(TEST_FRAME, len(stack) - 1)]
+        test_features = tp.locate(sample, diameter, minmass=minmass)
         plt.figure(figsize=(14, 14))
-        tp.annotate(test_features, stack[100])
+        tp.annotate(test_features, sample)
         plt.show()
         plt.close()
     tp.quiet()
+    # tp.batch runs a multiprocessing pool. Debug figures closed earlier leave Tk objects
+    # waiting for the garbage collector; if it runs on one of the pool's helper threads,
+    # Tk raises "main thread is not in main loop". Collect them here, on the main thread.
+    gc.collect()
     return tp.batch(stack, diameter=diameter, minmass=minmass)
 
 

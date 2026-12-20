@@ -1,10 +1,11 @@
 [project]
 name = "hidrogel-cli"
 version = "0.1.0"
-description = "Add your description here"
+description = "Command line tool for hidrogel silo discharge video analysis: tracking, velocity field and transition regime"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "matplotlib>=3.11.1",
     "numpy>=2.4.3",
     "pandas>=3.0.1",
     "pims>=0.7",
