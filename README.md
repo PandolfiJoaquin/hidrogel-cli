@@ -2,13 +2,11 @@
 
 Herramienta de línea de comandos para analizar videos de descarga de un silo con trazadores de hidrogel. A partir del video detecta las partículas, arma sus trayectorias, calcula velocidades, construye un campo de velocidades por frame y ubica la zona de **transición** (partículas que empiezan a moverse pero todavía no están en caída libre).
 
-Es un port del notebook `notebooks/01_velocity_pipeline.ipynb` de Hidrogel-Lab.
-
 ## Requisitos
 
 - Python 3.12+
 - [uv](https://docs.astral.sh/uv/)
-- `ffmpeg` en el `PATH` (solo para generar los videos en modo `--debug`)
+- `ffmpeg` (solo para generar los videos en modo `--debug`)
 
 ```bash
 uv sync
