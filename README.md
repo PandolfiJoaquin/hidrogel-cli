@@ -15,7 +15,7 @@ uv sync
 ## Uso
 
 ```bash
-uv run main.py -f video.tif -fps 80 -pxmm 10.5
+uv run main.py -f video.tif -fps 80 -pxmm 1.4
 ```
 
 | Argumento | Requerido | Descripción |
