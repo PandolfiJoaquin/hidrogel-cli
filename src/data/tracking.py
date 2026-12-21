@@ -19,6 +19,11 @@ MIN_TRACK_LENGTH = 10       # Guido §4.3.1.3: keep trajectories of >=10 frames
 MIN_FALL = 20               # px of net downward displacement required over a track
 TEST_FRAME = 100            # frame shown by the debug plot (clamped to the stack length)
 
+# Trackpy logs a line per frame while detecting AND while linking, which buries the
+# pipeline's own output. Silencing it here, at import, covers every step: doing it inside
+# one step only quietens the others when that step happens to run in the same process.
+tp.quiet()
+
 
 def detect_features(
     stack: NDArray[np.uint8],
@@ -49,7 +54,6 @@ def detect_features(
         tp.annotate(test_features, sample)
         plt.show()
         plt.close()
-    tp.quiet()
     # tp.batch runs a multiprocessing pool. Debug figures closed earlier leave Tk objects
     # waiting for the garbage collector; if it runs on one of the pool's helper threads,
     # Tk raises "main thread is not in main loop". Collect them here, on the main thread.

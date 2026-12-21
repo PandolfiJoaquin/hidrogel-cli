@@ -40,9 +40,18 @@ Cada paso guarda su resultado en la carpeta de outputs, así se puede correr un 
 | 2 | `extract_features`: detecta los trazadores con Trackpy | `preprocessed.tif` | `features.csv` |
 | 3 | `extract_velocities`: enlaza trayectorias, descarta las cortas o que no caen, y deriva con Savitzky-Golay | `features.csv` | `velocities.csv` |
 | 4 | `calculate_velocity_field`: promedia las velocidades en una grilla de 25 px por frame | `velocities.csv` | `velocity_field.npz` (+ `velocity_field.mp4` con `--debug`) |
-| 5 | `transition_velocity_area`: filtra outliers, deriva los umbrales del régimen de transición, etiqueta cada lectura y cuenta las partículas en transición por celda | `velocities.csv`, `velocity_field.npz` | `transition.csv`, `transition_area.npz` (+ `transition_field.mp4` con `--debug`) |
+| 5 | `transition_velocity_area`: filtra outliers, deriva los umbrales del régimen de transición, etiqueta cada lectura y cuenta las partículas en transición por celda | `velocities.csv`, `velocity_field.npz` | `transition.csv`, `transition_area.npz` (+ `transition_field.mp4` y `transition_particles.mp4` con `--debug`) |
 
 Las velocidades se guardan en px/frame; los umbrales del paso 5 se reportan en mm/s.
+
+### Videos del paso 5
+
+Con `--debug` el paso 5 genera dos videos del mismo fenómeno, con los **mismos colores** (gris = `static`, rojo = `transition`, verde = `fall`) y la misma velocidad de reproducción, así que un frame de uno corresponde al mismo frame del otro:
+
+- `transition_field.mp4`: las **flechas** del campo de velocidades, coloreadas por régimen. Sirve para ver la forma del flujo.
+- `transition_particles.mp4`: las **bolitas** donde realmente están, pintadas según el régimen con el que quedaron etiquetadas, con leyenda y el conteo por régimen en el título. Sirve para ver caer las bolitas y dónde aparece el frente de transición.
+
+Los dos se renderizan 1 frame de cada 2 (`FRAME_STEP` en `src/plot_utils.py`) y se reproducen a 20 fps a propósito, bastante por debajo de la captura: la descarga es a los tirones y a velocidad real una ráfaga pasa antes de poder ver qué bolitas se movieron. Saltear un frame de cada dos no pierde ninguna ráfaga — una bolita en transición se queda en transición bastante más que dos frames (ver el debounce en `src/data/transition.py`).
 
 ### Umbrales de transición
 
@@ -60,7 +69,7 @@ main.py                    CLI: parsea argumentos y ejecuta los pasos
 src/hidrogel_pipeline.py   una función por paso: lee/escribe archivos y plotea en debug
 src/data/                  lógica de cálculo (preprocesado, tracking, velocidades, transición, histogramas)
 src/model/                 dataclasses (VelocityField, TransitionThresholds, TransitionArea, ...)
-src/plot_utils.py          animación del campo de velocidades (videos .mp4)
+src/plot_utils.py          animaciones (videos .mp4): campo de velocidades y bolitas etiquetadas
 ```
 
 Los parámetros de detección y tracking (diámetro, `minmass`, `search_range`, etc.) son constantes al principio de `src/data/tracking.py` y siguen la tesis de Guido (§4.3.1).

@@ -28,7 +28,7 @@ from .data.velocities import (
     compute_velocity_field,
     filter_velocity_outliers,
 )
-from .plot_utils import plotfield
+from .plot_utils import plot_particles, plotfield
 
 PREPROCESSED_FILE = "preprocessed.tif"
 FEATURES_FILE = "features.csv"
@@ -38,6 +38,7 @@ TRANSITION_FILE = "transition.csv"
 TRANSITION_AREA_FILE = "transition_area.npz"
 VELOCITIES_FIELD_VIDEO = "velocity_field.mp4"
 TRANSITION_FIELD_VIDEO = "transition_field.mp4"
+TRANSITION_PARTICLES_VIDEO = "transition_particles.mp4"
 
 def preprocess(args: Namespace) -> None:
     """Extract the background from each frame in the video.
@@ -201,6 +202,9 @@ def transition_velocity_area(args: Namespace) -> None:
         `transition_area.npz` — `grid`, the per-(frame, cell) count of beads in
         transition, `per_frame`, the same count totalled per frame, the `x_bins` /
         `y_bins` of the grid, and the derived `v_static` / `hi` / `v_cut` thresholds.
+
+        With `--debug`, also `transition_field.mp4` (the velocity vectors coloured by
+        regime) and `transition_particles.mp4` (the beads themselves, same colours).
     """
     velocities = pd.read_csv(Path(args.outputs_folder, VELOCITIES_FILE))
     field = np.load(Path(args.outputs_folder, FIELD_FILE))
@@ -225,6 +229,7 @@ def transition_velocity_area(args: Namespace) -> None:
             y_bins=field["y_bins"],
         )
         plotfield(vfield, Path(args.outputs_folder, TRANSITION_FIELD_VIDEO), thresholds=(thresholds.v_static, thresholds.hi_pxf(k)))
+        plot_particles(tagged, Path(args.outputs_folder, TRANSITION_PARTICLES_VIDEO), fps)
 
     tagged.to_csv(Path(args.outputs_folder, TRANSITION_FILE), index=False)
     np.savez_compressed(
